@@ -1,11 +1,11 @@
-# SmartRoom — IoT Dashboard
+# SmartRoom — IoT Dashboard + Alexa Voice Control
 
-EEE 405 Smart Room Automation · ESP32 + HiveMQ + Next.js
+EEE 405 Smart Room Automation · ESP32 + HiveMQ + Sinric Pro + Next.js
 
-A custom web dashboard that replaces Blynk as the control interface for an ESP32-based room automation system. The browser connects directly to a HiveMQ Cloud MQTT broker over WebSocket. The ESP32 connects to the same broker over TLS. No backend. No database.
+A custom IoT dashboard with Alexa voice control that replaces Blynk as the control interface for an ESP32-based room automation system. The ESP32 runs a dual control plane — HiveMQ Cloud for the web dashboard and Sinric Pro for Alexa integration. No backend. No database.
 
 ```
-Browser ←──MQTT/WSS──→ HiveMQ Cloud ←──MQTT/TLS──→ ESP32 ←──→ Relays + Sensors
+Alexa ←──WebSocket──→ Sinric Pro ←──→ ESP32 ←──MQTT/TLS──→ HiveMQ Cloud ←──MQTT/WSS──→ Browser
 ```
 
 ---
@@ -24,7 +24,27 @@ Browser ←──MQTT/WSS──→ HiveMQ Cloud ←──MQTT/TLS──→ ESP32
 
 ---
 
-## 2. Web Dashboard — Configure `lib/mqtt.ts`
+## 2. Sinric Pro Setup (Alexa Voice Control)
+
+1. Go to [sinric.pro](https://sinric.pro/) and create a free account.
+2. Under **Devices**, create two devices:
+   - **Smart Light** — type: Switch
+   - **Smart Fan** — type: Switch
+3. Note the **App Key**, **App Secret**, and each device's **Device ID** from the Credentials page.
+4. In the Alexa app, enable the **Sinric Pro** skill and discover devices.
+
+Fill in the Sinric credentials in `SmartRoom.ino`:
+
+```c
+#define SINRIC_APP_KEY    "your-app-key"
+#define SINRIC_APP_SECRET "your-app-secret"
+#define SINRIC_LIGHT_ID   "your-light-device-id"
+#define SINRIC_FAN_ID     "your-fan-device-id"
+```
+
+---
+
+## 3. Web Dashboard — Configure `lib/mqtt.ts`
 
 Open `lib/mqtt.ts` and fill in `MQTT_CONFIG`:
 
@@ -55,7 +75,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ---
 
-## 3. Arduino Setup
+## 4. Arduino Setup
 
 ### 3.1 Install Arduino Libraries
 
@@ -66,6 +86,9 @@ Install via **Arduino IDE → Sketch → Include Library → Manage Libraries**:
 | PubSubClient | Nick O'Leary | 2.8.x |
 | DHT sensor library | Adafruit | latest |
 | Adafruit Unified Sensor | Adafruit | latest (dependency of DHT) |
+| SinricPro | Boris Jaeger | latest |
+| ArduinoJson | Benoit Blanchon | 6.x |
+| WebSockets | Markus Sattler | latest |
 
 ### 3.2 Configure `SmartRoom.ino`
 
@@ -91,7 +114,7 @@ Use the same username and password you set in HiveMQ. The broker hostname is you
 
 ---
 
-## 4. Wiring Table
+## 5. Wiring Table
 
 | ESP32 GPIO | Connected To | Notes |
 |-----------|-------------|-------|
@@ -120,7 +143,7 @@ This divides 5 V → 3.3 V (within 1% of the rail).
 
 ---
 
-## 5. MQTT Topic Reference
+## 6. MQTT Topic Reference
 
 | Key | Topic | Direction | Payload |
 |-----|-------|-----------|---------|
@@ -137,7 +160,7 @@ Topic strings in `SmartRoom.ino` (`#define TOPIC_*`) and `lib/mqtt.ts` (`TOPICS`
 
 ---
 
-## 6. Automation Thresholds
+## 7. Automation Thresholds
 
 | Constant | Value | Defined In |
 |----------|-------|-----------|
@@ -154,7 +177,7 @@ If you change a threshold, update the value in **both** `lib/constants.ts` and `
 
 ---
 
-## 7. Dashboard Login
+## 8. Dashboard Login
 
 | Field | Value |
 |-------|-------|
@@ -165,7 +188,19 @@ Credentials are defined in `lib/constants.ts` → `DEMO_CREDENTIALS`. Auth state
 
 ---
 
-## 8. Project Structure
+## 9. Control Flow
+
+All state changes flow through unified setters on the ESP32. No matter the origin, all control planes stay in sync:
+
+```
+Alexa voice command → Sinric Pro → ESP32 → relay + HiveMQ publish → dashboard updates
+Dashboard toggle    → HiveMQ     → ESP32 → relay + Sinric event   → Alexa state updates
+Sensor automation   → ESP32      → relay + HiveMQ publish + Sinric event → both update
+```
+
+---
+
+## 10. Project Structure
 
 ```
 smartroom/
