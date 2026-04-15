@@ -189,7 +189,15 @@ type Tab = "overview" | "log";
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { connectionStatus, deviceState, log, toggleLight, toggleFan } = useMQTT();
+  const {
+    connectionStatus,
+    deviceOnline,
+    lastDeviceMessageAt,
+    deviceState,
+    log,
+    toggleLight,
+    toggleFan,
+  } = useMQTT();
   const [tab, setTab] = useState<Tab>("overview");
 
   useEffect(() => {
@@ -204,10 +212,14 @@ export default function DashboardPage() {
   }
 
   const isConnected = connectionStatus === "connected";
+  const controlsEnabled = isConnected && deviceOnline;
   const { temperature, humidity, distance, status, lightOn, fanOn, personDetected } = deviceState;
 
   const tempTriggered = (temperature ?? 0) >= TEMP_FAN_THRESHOLD;
   const presenceTriggered = personDetected;
+  const lastSeenLabel = lastDeviceMessageAt
+    ? new Date(lastDeviceMessageAt).toLocaleTimeString("en-US", { hour12: false })
+    : "never";
 
   // Abbreviated client ID for the broker strip
   const clientSuffix = MQTT_CONFIG.clientId.slice(-8);
@@ -241,12 +253,30 @@ export default function DashboardPage() {
 
       <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
         {/* ── Broker Info Strip ── */}
-        <div className="bg-surface border border-border rounded-lg px-4 py-2.5 flex items-center gap-3 font-mono text-xs text-text-secondary">
+        <div className="bg-surface border border-border rounded-lg px-4 py-2.5 flex items-center gap-3 font-mono text-xs text-text-secondary" suppressHydrationWarning>
           <Wifi size={14} className="shrink-0 text-text-muted" />
           <span className="text-text-muted">Broker:</span>
           <span className="truncate flex-1">{MQTT_CONFIG.brokerUrl}</span>
-          <span className="hidden sm:inline text-text-muted shrink-0">
+          <span className="hidden sm:inline text-text-muted shrink-0" suppressHydrationWarning>
             id: …{clientSuffix}
+          </span>
+        </div>
+
+        <div
+          className={`rounded-lg border px-4 py-2.5 flex items-center justify-between gap-3 font-mono text-xs ${
+            deviceOnline
+              ? "bg-green-500/5 border-green-500/20 text-green-300"
+              : "bg-amber/5 border-amber/20 text-amber"
+          }`}
+          suppressHydrationWarning
+        >
+          <span>
+            {deviceOnline
+              ? "ESP32 telemetry is live."
+              : "Broker connected, but no ESP32 messages have arrived yet."}
+          </span>
+          <span className="shrink-0 text-text-muted">
+            last device msg: {lastSeenLabel}
           </span>
         </div>
 
@@ -318,20 +348,26 @@ export default function DashboardPage() {
                   Not connected to broker. Controls disabled.
                 </div>
               )}
+              {isConnected && !deviceOnline && (
+                <div className="flex items-center gap-2 text-amber text-xs bg-amber/5 border border-amber/20 rounded-lg px-3 py-2 mb-3">
+                  <WifiOff size={14} className="shrink-0" />
+                  Broker is online, but the ESP32 has not published any state or sensor data yet.
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <ControlButton
                   icon={<Lightbulb size={20} />}
                   label="ROOM LIGHT"
                   isOn={lightOn}
                   onToggle={toggleLight}
-                  disabled={!isConnected}
+                  disabled={!controlsEnabled}
                 />
                 <ControlButton
                   icon={<Wind size={20} />}
                   label="ROOM FAN"
                   isOn={fanOn}
                   onToggle={toggleFan}
-                  disabled={!isConnected}
+                  disabled={!controlsEnabled}
                 />
               </div>
             </section>
