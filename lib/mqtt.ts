@@ -5,9 +5,9 @@ import type { MqttClient } from "mqtt";
 import { PRESENCE_THRESHOLD_CM } from "./constants";
 
 export const MQTT_CONFIG = {
-  brokerUrl: "wss://YOUR_CLUSTER.s1.eu.hivemq.cloud:8884/mqtt",
-  username: "YOUR_USERNAME",
-  password: "YOUR_PASSWORD",
+  brokerUrl: process.env.NEXT_PUBLIC_MQTT_BROKER_URL || "wss://YOUR_CLUSTER.s1.eu.hivemq.cloud:8884/mqtt",
+  username: process.env.NEXT_PUBLIC_MQTT_USERNAME || "YOUR_USERNAME",
+  password: process.env.NEXT_PUBLIC_MQTT_PASSWORD || "YOUR_PASSWORD",
   clientId: `smartroom_web_${Math.random().toString(16).slice(3)}`,
 };
 
@@ -36,6 +36,8 @@ export type ConnectionStatus = "connecting" | "connected" | "disconnected" | "er
 
 type LogEntry = { time: string; topic: string; payload: string };
 
+const DEVICE_ONLINE_TIMEOUT_MS = 10000;
+
 const INITIAL_STATE: DeviceState = {
   temperature: null,
   humidity: null,
@@ -48,6 +50,8 @@ const INITIAL_STATE: DeviceState = {
 
 export function useMQTT(): {
   connectionStatus: ConnectionStatus;
+  deviceOnline: boolean;
+  lastDeviceMessageAt: number | null;
   deviceState: DeviceState;
   log: LogEntry[];
   toggleLight: () => void;
@@ -55,11 +59,14 @@ export function useMQTT(): {
   publish: (topic: string, payload: string) => void;
 } {
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>("connecting");
+  const [deviceOnline, setDeviceOnline] = useState(false);
+  const [lastDeviceMessageAt, setLastDeviceMessageAt] = useState<number | null>(null);
   const [deviceState, setDeviceState] = useState<DeviceState>(INITIAL_STATE);
   const [log, setLog] = useState<LogEntry[]>([]);
 
   const clientRef = useRef<MqttClient | null>(null);
   const deviceStateRef = useRef<DeviceState>(INITIAL_STATE);
+  const deviceHeartbeatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const pushLog = (topic: string, payload: string) => {
     const entry: LogEntry = {
@@ -73,6 +80,23 @@ export function useMQTT(): {
   const publish = useCallback((topic: string, payload: string) => {
     clientRef.current?.publish(topic, payload);
   }, []);
+
+  const clearDeviceHeartbeatTimer = useCallback(() => {
+    if (deviceHeartbeatTimerRef.current) {
+      clearTimeout(deviceHeartbeatTimerRef.current);
+      deviceHeartbeatTimerRef.current = null;
+    }
+  }, []);
+
+  const markDeviceSeen = useCallback(() => {
+    const seenAt = Date.now();
+    setLastDeviceMessageAt(seenAt);
+    setDeviceOnline(true);
+    clearDeviceHeartbeatTimer();
+    deviceHeartbeatTimerRef.current = setTimeout(() => {
+      setDeviceOnline(false);
+    }, DEVICE_ONLINE_TIMEOUT_MS);
+  }, [clearDeviceHeartbeatTimer]);
 
   const toggleLight = useCallback(() => {
     if (!clientRef.current) return;
@@ -92,10 +116,15 @@ export function useMQTT(): {
     let mounted = true;
 
     (async () => {
-      const mqttModule = await import("mqtt");
+      const rawModule = await import("mqtt");
       if (!mounted) return;
 
-      const client = mqttModule.connect(MQTT_CONFIG.brokerUrl, {
+      // mqtt v5 ESM/CJS interop: webpack may wrap exports in .default
+      const mqttLib = (
+        (rawModule as unknown as { default: unknown }).default || rawModule
+      ) as typeof rawModule;
+
+      const client = mqttLib.connect(MQTT_CONFIG.brokerUrl, {
         username: MQTT_CONFIG.username,
         password: MQTT_CONFIG.password,
         clientId: MQTT_CONFIG.clientId,
@@ -107,6 +136,7 @@ export function useMQTT(): {
       client.on("connect", () => {
         if (!mounted) return;
         setConnectionStatus("connected");
+        setDeviceOnline(false);
         client.subscribe([
           TOPICS.temperature,
           TOPICS.humidity,
@@ -120,16 +150,21 @@ export function useMQTT(): {
       client.on("error", () => {
         if (!mounted) return;
         setConnectionStatus("error");
+        setDeviceOnline(false);
+        clearDeviceHeartbeatTimer();
       });
 
       client.on("offline", () => {
         if (!mounted) return;
         setConnectionStatus("disconnected");
+        setDeviceOnline(false);
+        clearDeviceHeartbeatTimer();
       });
 
       client.on("reconnect", () => {
         if (!mounted) return;
         setConnectionStatus("connecting");
+        setDeviceOnline(false);
       });
 
       client.on("message", (topic: string, message: Buffer) => {
@@ -137,6 +172,7 @@ export function useMQTT(): {
         const payload = message.toString().trim();
 
         pushLog(topic, payload);
+        markDeviceSeen();
 
         setDeviceState((prev) => {
           const next = { ...prev };
@@ -171,12 +207,22 @@ export function useMQTT(): {
 
     return () => {
       mounted = false;
+      clearDeviceHeartbeatTimer();
       if (clientRef.current) {
         clientRef.current.end(true);
         clientRef.current = null;
       }
     };
-  }, []);
+  }, [clearDeviceHeartbeatTimer, markDeviceSeen]);
 
-  return { connectionStatus, deviceState, log, toggleLight, toggleFan, publish };
+  return {
+    connectionStatus,
+    deviceOnline,
+    lastDeviceMessageAt,
+    deviceState,
+    log,
+    toggleLight,
+    toggleFan,
+    publish,
+  };
 }
