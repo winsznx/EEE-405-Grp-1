@@ -10,7 +10,6 @@ import {
   Eye,
   Zap,
   Shield,
-  Cpu,
   Mic,
 } from "lucide-react";
 
