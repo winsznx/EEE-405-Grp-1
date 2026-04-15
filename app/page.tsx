@@ -11,6 +11,7 @@ import {
   Zap,
   Shield,
   Cpu,
+  Mic,
 } from "lucide-react";
 
 // ─── BlinkingCursor ──────────────────────────────────────────────────────────
@@ -89,24 +90,25 @@ const FEATURES = [
     desc: "Toggle lights and fan from anywhere. Commands execute in milliseconds.",
   },
   {
+    Icon: Mic,
+    title: "Alexa Voice Control",
+    desc: "Say \"Alexa, turn on the light\" — Sinric Pro bridges voice commands to your ESP32 relays.",
+  },
+  {
     Icon: Shield,
     title: "No Third-Party Lock-in",
     desc: "Your data stays between your browser and your hardware. No Blynk, no middlemen.",
-  },
-  {
-    Icon: Cpu,
-    title: "ESP32 Native",
-    desc: "Purpose-built for the PubSubClient MQTT library on ESP32/ESP8266.",
   },
 ] as const;
 
 // ─── Architecture nodes ───────────────────────────────────────────────────────
 
 const ARCH_NODES = [
-  { label: "BROWSER", sub: "Next.js + mqtt.js", amber: false },
+  { label: "ALEXA", sub: "Voice Commands", amber: true },
+  { label: "SINRIC PRO", sub: "WebSocket Bridge", amber: true },
+  { label: "ESP32", sub: "Dual Control Plane", amber: false },
   { label: "HIVEMQ CLOUD", sub: "MQTT Broker", amber: true },
-  { label: "ESP32", sub: "PubSubClient", amber: false },
-  { label: "HARDWARE", sub: "Relays + Sensors", amber: false },
+  { label: "BROWSER", sub: "Next.js + mqtt.js", amber: false },
 ] as const;
 
 // topic, direction, value, comment
@@ -199,9 +201,9 @@ export default function LandingPage() {
 
         {/* Subheadline */}
         <p className="text-text-secondary text-lg md:text-xl max-w-2xl mx-auto leading-relaxed mt-6">
-          A custom IoT dashboard built from scratch — no Blynk, no third-party
-          lock-in. Direct MQTT communication between your browser and ESP32
-          hardware.
+          A custom IoT dashboard with Alexa voice control — no Blynk, no
+          third-party lock-in. Direct MQTT + Sinric Pro communication between
+          your browser, voice assistant, and ESP32 hardware.
         </p>
 
         {/* CTA row */}
