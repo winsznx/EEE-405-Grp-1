@@ -213,8 +213,23 @@ smartroom/
 ├── lib/
 │   ├── mqtt.ts             MQTT_CONFIG, TOPICS, useMQTT hook
 │   └── constants.ts        PRESENCE_THRESHOLD_CM, TEMP_FAN_THRESHOLD, DEMO_CREDENTIALS
+├── enclosure/
+│   ├── smartroom_enclosure.py  Parametric FreeCAD enclosure script
+│   └── README.md           Enclosure-specific docs
 ├── next.config.js          Webpack fallbacks for net/tls/fs
 ├── tailwind.config.js      Color aliases + font families
 ├── SmartRoom.ino           ESP32 firmware
+├── CONTRIBUTING.md         Contribution guidelines
+├── LICENSE                 MIT License
 └── README.md               This file
 ```
+
+---
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, code style, commit conventions, and PR process.
+
+## License
+
+[MIT](LICENSE) © 2026 EEE 405 Group 1
