@@ -232,4 +232,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, code style, commit
 
 ## License
 
-[MIT](LICENSE) © 2026 EEE 405 Group 1
+[MIT](LICENSE) © 2026 Tim ([@winsznx](https://github.com/winsznx))
